@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/icon.svg" width="120" alt="VolAccel icon" />
+  <img src="assets/icon.svg" width="120" alt="Volcel icon" />
 </p>
 
-<h1 align="center">VolAccel</h1>
+<h1 align="center">Volcel</h1>
 
 <p align="center">
   Progressive volume-key acceleration for Android (built for Samsung Sound Assistant's 150-step volume mode).<br/>
@@ -13,7 +13,7 @@
 
 Setting Samsung Sound Assistant's **Change step volume** to `1` unlocks 150 media volume steps—great for whisper-quiet earbud listening at night, but painfully slow when holding Volume Up/Down during the day.
 
-**VolAccel** keeps exact `1 / 150` precision on single taps and smoothly accelerates when you hold a volume key:
+**Volcel** keeps exact `1 / 150` precision on single taps and smoothly accelerates when you hold a volume key:
 
 | Input | Speed |
 |---|---|
@@ -32,16 +32,16 @@ Setting Samsung Sound Assistant's **Change step volume** to `1` unlocks 150 medi
 
 ## Build & Install (Windows PowerShell)
 
-Requires JDK 11+ (`javac` + `keytool`) and `adb`. The build script fetches official Android `build-tools` + `android-35` `android.jar` into `%TEMP%` if not provided via `ANDROID_HOME`.
+Requires JDK 11+ (`javac` + `keytool`) and `adb`. The build script fetches official Android `build-tools` + `android-35` `android.jar` into `%TEMP%` if not already cached.
 
 ```powershell
 .\build.ps1
-adb install -r build\VolAccel.apk
+adb install -r build\Volcel.apk
 ```
 
-Then enable **VolAccel** in **Settings → Accessibility → Installed apps** (or via ADB):
+Then enable **Volcel** in **Settings → Accessibility → Installed apps** (or via ADB):
 
 ```powershell
-adb shell settings put secure enabled_accessibility_services com.volaccel.app/.VolAccelService
+adb shell settings put secure enabled_accessibility_services com.volcel.app/.VolcelService
 adb shell settings put secure accessibility_enabled 1
 ```

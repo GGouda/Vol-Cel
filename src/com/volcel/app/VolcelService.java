@@ -1,4 +1,4 @@
-package com.volaccel.app;
+package com.volcel.app;
 
 import android.accessibilityservice.AccessibilityService;
 import android.content.Context;
@@ -10,8 +10,8 @@ import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 
-public class VolAccelService extends AccessibilityService {
-    static final String PREFS = "volaccel";
+public class VolcelService extends AccessibilityService {
+    static final String PREFS = "volcel";
     static final String KEY_ENABLED = "enabled";
 
     private static final long INITIAL_DELAY_MS = 320L;

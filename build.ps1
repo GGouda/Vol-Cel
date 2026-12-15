@@ -5,7 +5,6 @@ $ErrorActionPreference = "Continue"
 $proj = $PSScriptRoot
 $build = "$proj\build"
 
-# Locate or fetch minimal official Android build-tools + android-35 android.jar
 $aapt2 = (Get-ChildItem "$SdkRoot\bt" -Filter "aapt2.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
 $androidJar = (Get-ChildItem "$SdkRoot\pl" -Filter "android.jar" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
 
@@ -64,15 +63,15 @@ $zip.Dispose()
 & "$bt\zipalign.exe" -f -p 4 "$build\unaligned.apk" "$build\aligned.apk"
 if ($LASTEXITCODE -ne 0) { Write-Error "zipalign failed"; exit 1 }
 
-$ks = "$proj\volaccel.jks"
+$ks = "$proj\volcel.jks"
 if (-not (Test-Path $ks)) {
   $keytool = (Get-Command keytool -ErrorAction SilentlyContinue).Source
   if (-not $keytool) { $keytool = (Get-ChildItem "C:\Program Files\Java" -Filter "keytool.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
-  & $keytool -genkeypair -keystore $ks -storepass volaccel -keypass volaccel -alias volaccel -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=VolAccel,O=Local" 2>&1 | Out-Null
+  & $keytool -genkeypair -keystore $ks -storepass volcel -keypass volcel -alias volcel -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Volcel,O=Local" 2>&1 | Out-Null
   if ($LASTEXITCODE -ne 0) { Write-Error "keytool failed"; exit 1 }
 }
 
-& cmd /c "`"$bt\apksigner.bat`" sign --ks `"$ks`" --ks-pass pass:volaccel --key-pass pass:volaccel --ks-key-alias volaccel --out `"$build\VolAccel.apk`" `"$build\aligned.apk`"" 2>&1 | Out-Null
+& cmd /c "`"$bt\apksigner.bat`" sign --ks `"$ks`" --ks-pass pass:volcel --key-pass pass:volcel --ks-key-alias volcel --out `"$build\Volcel.apk`" `"$build\aligned.apk`"" 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) { Write-Error "apksigner sign failed"; exit 1 }
 
-Write-Host "Built: $build\VolAccel.apk ($((Get-Item "$build\VolAccel.apk").Length) bytes)"
+Write-Host "Built: $build\Volcel.apk ($((Get-Item "$build\Volcel.apk").Length) bytes)"

@@ -1,4 +1,4 @@
-package com.volaccel.app;
+package com.volcel.app;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -32,7 +32,7 @@ public class MainActivity extends Activity {
         root.setPadding(pad, pad, pad, pad);
 
         TextView title = new TextView(this);
-        title.setText("Volume Accelerator");
+        title.setText("Volcel");
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
         root.addView(title);
 
@@ -41,14 +41,14 @@ public class MainActivity extends Activity {
         statusView.setPadding(0, dp(8), 0, dp(24));
         root.addView(statusView);
 
-        SharedPreferences prefs = getSharedPreferences(VolAccelService.PREFS, MODE_PRIVATE);
+        SharedPreferences prefs = getSharedPreferences(VolcelService.PREFS, MODE_PRIVATE);
         enableSwitch = new Switch(this);
         enableSwitch.setText("Accelerate held volume keys");
         enableSwitch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         enableSwitch.setMinHeight(dp(48));
-        enableSwitch.setChecked(prefs.getBoolean(VolAccelService.KEY_ENABLED, true));
+        enableSwitch.setChecked(prefs.getBoolean(VolcelService.KEY_ENABLED, true));
         enableSwitch.setOnCheckedChangeListener((btn, checked) -> {
-            prefs.edit().putBoolean(VolAccelService.KEY_ENABLED, checked).apply();
+            prefs.edit().putBoolean(VolcelService.KEY_ENABLED, checked).apply();
             refreshStatus();
         });
         root.addView(enableSwitch);
@@ -84,7 +84,7 @@ public class MainActivity extends Activity {
         boolean serviceOn = isServiceEnabled();
         boolean prefOn = enableSwitch.isChecked();
         if (!serviceOn) {
-            statusView.setText("Accessibility service is OFF — enable VolAccel in Accessibility Settings.");
+            statusView.setText("Accessibility service is OFF — enable Volcel in Accessibility Settings.");
         } else if (!prefOn) {
             statusView.setText("Paused — volume keys use standard 1 / 150 speed.");
         } else {
@@ -97,8 +97,8 @@ public class MainActivity extends Activity {
                 getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
         if (enabled == null) return false;
         String pkg = getPackageName();
-        return enabled.contains(pkg + "/." + VolAccelService.class.getSimpleName())
-                || enabled.contains(pkg + "/" + VolAccelService.class.getName());
+        return enabled.contains(pkg + "/." + VolcelService.class.getSimpleName())
+                || enabled.contains(pkg + "/" + VolcelService.class.getName());
     }
 
     private int dp(int v) {
