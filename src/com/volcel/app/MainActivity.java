@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         root.addView(enableSwitch);
 
         TextView curve = new TextView(this);
-        curve.setText("Tap: 1 / 150 step\nHold 0.3s+: smoothly accelerates from 18 to 170 steps/sec\nScreen off: keeps safe 1 / 150 Sound Assistant steps");
+        curve.setText("Tap: 1 / 150 step\nHold 0.22s+: FrameLock-33ms-Detent v2 (15 → 30 → 91 steps/sec, instant stop)\nScreen off: keeps safe 1 / 150 Sound Assistant steps");
         curve.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         curve.setLineSpacing(dp(4), 1.0f);
         curve.setPadding(0, dp(20), 0, dp(24));
