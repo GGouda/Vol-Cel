@@ -12,6 +12,7 @@ import android.os.HandlerThread;
 import android.os.PowerManager;
 import android.os.Process;
 import android.os.SystemClock;
+import android.util.Log;
 import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 
@@ -20,18 +21,22 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class VolcelService extends AccessibilityService {
+    private static final String TAG = "Volcel";
     static final String PREFS = "volcel";
     static final String KEY_ENABLED = "enabled";
 
-    // Winning curve: FrameLock-33ms-Detent v2
-    private static final long INITIAL_DELAY_MS = 220L;
-    private static final long TICK_MS = 33L; // ~30.3 Hz (2f@60Hz, 3f@90Hz, 4f@120Hz)
+    // Winning curve: FrameLock-33ms-Gear6 (stall 12/5)
+    private static final long INITIAL_DELAY_MS = 210L;
+    private static final long TICK_MS = 33L; // ~30.3 Hz (2f@60Hz, 3f@90Hz SM-A155M, 4f@120Hz)
     private static final int[] DELTAS = {
-        1, 0, 1, 0, 1, 0,
-        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-        2
+        1, 0, 1, 0,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        2, 2,
+        3, 3, 3,
+        4, 4, 4, 4, 4, 4,
+        5, 5, 5
     };
-    private static final int CRUISE_DELTA = 3; // 90.9 steps/s; 1+3+12+2+44*3 = 150
+    private static final int CRUISE_DELTA = 6; // 181.8 steps/s; x14 -> exact 150 / 0
     private static final long FALLBACK_TICK_MS = 50L; // Path B: 20 Hz, strictly 1 IPC/tick
     private static final long MIN_TICK_GAP_MS = 4L;
     private static final long MAX_HOLD_MS = 15000L;
@@ -39,8 +44,8 @@ public class VolcelService extends AccessibilityService {
     private static final int FINE_MIN = 0;
     private static final int FINE_MAX = 150;
     private static final int SAFE_MEDIA_CHECK_THRESHOLD = 85;
-    private static final int STALL_CHECK_INTERVAL_IPCS = 10;
-    private static final int STALL_CHECK_INTERVAL_HIGH_IPCS = 4;
+    private static final int STALL_CHECK_INTERVAL_IPCS = 12;
+    private static final int STALL_CHECK_INTERVAL_HIGH_IPCS = 5;
 
     private static final Object TAP_TOKEN = new Object();
     private static final Object HOLD_TOKEN = new Object();
@@ -86,6 +91,8 @@ public class VolcelService extends AccessibilityService {
         prefs.registerOnSharedPreferenceChangeListener(prefListener);
 
         resolveSamsungFineVolumeMethods();
+        Log.d(TAG, "onServiceConnected fineApiReady="
+                + (semGetFineVolumeMethod != null && semSetFineVolumeMethod != null));
 
         synchronized (stateLock) {
             destroyed = false;
@@ -197,37 +204,87 @@ public class VolcelService extends AccessibilityService {
                 SystemClock.uptimeMillis() + MIN_TICK_GAP_MS,
                 holdStartMs + INITIAL_DELAY_MS);
 
-        if (fineBefore >= 0 && canUseFineVolume(am)) {
-            int fineAfter = tryGetFineVolume(am);
+        scheduleTaskAt(gen, new FirstHoldCheckTask(
+                gen, dir, holdStartMs, fineBefore, fineAtBoundary, ringBefore, firstTickUptime),
+                firstTickUptime);
+    }
+
+    private final class FirstHoldCheckTask implements Runnable {
+        private final int gen;
+        private final int dir;
+        private final long holdStartMs;
+        private final int fineBefore;
+        private final boolean fineAtBoundary;
+        private final int ringBefore;
+        private final long scheduledUptime;
+
+        FirstHoldCheckTask(int gen, int dir, long holdStartMs, int fineBefore,
+                boolean fineAtBoundary, int ringBefore, long scheduledUptime) {
+            this.gen = gen;
+            this.dir = dir;
+            this.holdStartMs = holdStartMs;
+            this.fineBefore = fineBefore;
+            this.fineAtBoundary = fineAtBoundary;
+            this.ringBefore = ringBefore;
+            this.scheduledUptime = scheduledUptime;
+        }
+
+        @Override
+        public void run() {
             if (gen != holdGen.get()) return;
 
-            boolean movedInDir = fineAfter >= 0
-                    && ((dir > 0 && fineAfter > fineBefore) || (dir < 0 && fineAfter < fineBefore));
-            if (movedInDir) {
-                if ((fineAfter == FINE_MIN && dir < 0) || (fineAfter == FINE_MAX && dir > 0)) {
-                    stopHoldForGen(gen);
-                    return;
-                }
-                scheduleTaskAt(gen, new PathAHoldTask(gen, dir, holdStartMs, fineAfter, firstTickUptime), firstTickUptime);
+            long now = SystemClock.uptimeMillis();
+            if (now - holdStartMs > MAX_HOLD_MS || !isScreenInteractive()) {
+                stopHoldForGen(gen);
                 return;
             }
 
-            if (fineAfter == fineBefore && fineAtBoundary) {
-                int ringAfter = safeGetStreamVolume(am, AudioManager.STREAM_RING);
-                if (ringBefore >= 0 && ringAfter == ringBefore) {
-                    stopHoldForGen(gen);
+            AudioManager am = getAudioManager();
+            if (am == null) {
+                stopHoldForGen(gen);
+                return;
+            }
+
+            // Checked at t = INITIAL_DELAY_MS so MediaSessionService's async dispatch (3-37 ms) has committed.
+            int fineAfter = -1;
+            if (fineBefore >= 0 && canUseFineVolume(am)) {
+                fineAfter = tryGetFineVolume(am);
+                if (gen != holdGen.get()) return;
+
+                boolean movedInDir = fineAfter >= 0
+                        && ((dir > 0 && fineAfter > fineBefore) || (dir < 0 && fineAfter < fineBefore));
+                if (movedInDir) {
+                    if ((fineAfter == FINE_MIN && dir < 0) || (fineAfter == FINE_MAX && dir > 0)) {
+                        Log.d(TAG, "hold=stop reason=endpoint fine=" + fineAfter);
+                        stopHoldForGen(gen);
+                        return;
+                    }
+                    Log.d(TAG, "hold=A fineBefore=" + fineBefore + " fineAfter=" + fineAfter + " dir=" + dir);
+                    new PathAHoldTask(gen, dir, holdStartMs, fineAfter, scheduledUptime).run();
                     return;
                 }
-            }
-        }
 
-        // Fall back to rate-capped 1-IPC/tick Path B.
-        int activeStream = getDeterminableActiveStream(am);
-        if (activeStream >= 0 && isStreamAtEndpoint(am, activeStream, dir)) {
-            stopHoldForGen(gen);
-            return;
+                if (fineAfter == fineBefore && fineAtBoundary) {
+                    int ringAfter = safeGetStreamVolume(am, AudioManager.STREAM_RING);
+                    if (gen != holdGen.get()) return;
+                    if (ringBefore >= 0 && ringAfter == ringBefore) {
+                        Log.d(TAG, "hold=stop reason=boundary fine=" + fineAfter);
+                        stopHoldForGen(gen);
+                        return;
+                    }
+                }
+            }
+
+            if (gen != holdGen.get()) return;
+            Log.d(TAG, "hold=B fineBefore=" + fineBefore + " fineAfter=" + fineAfter + " dir=" + dir);
+            int activeStream = getDeterminableActiveStream(am);
+            if (activeStream >= 0 && isStreamAtEndpoint(am, activeStream, dir)) {
+                Log.d(TAG, "hold=stop reason=stream_endpoint stream=" + activeStream);
+                stopHoldForGen(gen);
+                return;
+            }
+            new PathBHoldTask(gen, dir, holdStartMs, scheduledUptime).run();
         }
-        scheduleTaskAt(gen, new PathBHoldTask(gen, dir, holdStartMs, firstTickUptime), firstTickUptime);
     }
 
     private final class PathAHoldTask implements Runnable {
@@ -380,6 +437,7 @@ public class VolcelService extends AccessibilityService {
             semGetFineVolumeMethod = get;
             semSetFineVolumeMethod = set;
         } catch (NoSuchMethodException | RuntimeException e) {
+            Log.w(TAG, "resolveSamsungFineVolumeMethods failed: " + e);
             semGetFineVolumeMethod = null;
             semSetFineVolumeMethod = null;
         }
@@ -422,9 +480,11 @@ public class VolcelService extends AccessibilityService {
                 return (v >= FINE_MIN && v <= FINE_MAX) ? v : -1;
             }
         } catch (ReflectiveOperationException | SecurityException e) {
+            Log.w(TAG, "tryGetFineVolume failed: " + e);
             semGetFineVolumeMethod = null;
             semSetFineVolumeMethod = null;
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            Log.w(TAG, "tryGetFineVolume runtime error: " + e);
         }
         return -1;
     }
@@ -436,10 +496,12 @@ public class VolcelService extends AccessibilityService {
             m.invoke(am, AudioManager.STREAM_MUSIC, targetFine, AudioManager.FLAG_SHOW_UI);
             return true;
         } catch (ReflectiveOperationException | SecurityException e) {
+            Log.w(TAG, "trySetFineVolume failed: " + e);
             semGetFineVolumeMethod = null;
             semSetFineVolumeMethod = null;
             return false;
         } catch (RuntimeException e) {
+            Log.w(TAG, "trySetFineVolume runtime error: " + e);
             return false;
         }
     }
